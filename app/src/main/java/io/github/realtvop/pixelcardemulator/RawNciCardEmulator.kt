@@ -57,8 +57,11 @@ internal object RawNfcDeviceCatalog {
     val prefersDiscoveryTechnology: Boolean
         get() = Build.VERSION.SDK_INT >= 35 && manufacturer == "oneplus" && model == "CPH2747"
 
+    val requiresUidOnly: Boolean
+        get() = manufacturer == "google"
+
     val prefersUidOnly: Boolean
-        get() = manufacturer == "oneplus" && model == "CPH2747"
+        get() = requiresUidOnly || (manufacturer == "oneplus" && model == "CPH2747")
 
     val allowsDiscoveryTechnologyFallback: Boolean
         get() = when (manufacturer) {
@@ -171,11 +174,14 @@ internal class RawNciCardEmulator(
 
     private fun setPreferredConfiguration(uid: ByteArray, profile: RawProfile) {
         if (RawNfcDeviceCatalog.prefersUidOnly) {
-            val uidOnlyWorked = runCatching {
+            val result = runCatching {
                 setConfig(listOf(LaNfcid1 to uid))
                 requireUid(uid, R.string.raw_uid_only_not_retained)
-            }.isSuccess
-            if (uidOnlyWorked) return
+            }
+
+            // On Pixel, do not replace the existing ISO-DEP configuration on failure.
+            if (RawNfcDeviceCatalog.requiresUidOnly) result.getOrThrow()
+            if (result.isSuccess) return
         }
         setProfile(uid, profile)
     }
