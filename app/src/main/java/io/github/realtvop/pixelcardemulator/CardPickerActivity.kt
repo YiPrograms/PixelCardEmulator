@@ -1,11 +1,9 @@
 package io.github.realtvop.pixelcardemulator
 
-import android.Manifest
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
-import android.content.pm.PackageManager
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -26,6 +24,7 @@ import java.util.concurrent.Executors
 class CardPickerActivity : ComponentActivity() {
     private val store by lazy { CardStore(this) }
     private val emulator by lazy { NfcEmulationCoordinator(this) }
+    private val controller by lazy { CardController(this, emulator) }
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private var cards by mutableStateOf(emptyList<SavedCard>())
@@ -61,7 +60,7 @@ class CardPickerActivity : ComponentActivity() {
                             val selected = cards.find { it.id == id } ?: return@select
                             busyCardId = selected.id
                             executor.execute {
-                                val failure = deactivateCard()
+                                val failure = runCatching { controller.deactivate() }.exceptionOrNull()
                                 mainHandler.post {
                                     busyCardId = null
                                     if (failure == null) {
@@ -77,10 +76,9 @@ class CardPickerActivity : ComponentActivity() {
                             return@select
                         }
                         val selected = cards.find { it.id == id } ?: return@select
-                        val previous = cards.find { it.id == activeId }
                         busyCardId = selected.id
                         executor.execute {
-                            val failure = switchCard(selected, previous)
+                            val failure = runCatching { controller.activate(selected.id) }.exceptionOrNull()
                             mainHandler.post {
                                 busyCardId = null
                                 if (failure == null) {
@@ -157,49 +155,5 @@ class CardPickerActivity : ComponentActivity() {
         cards = latestCards
         defaultId = store.loadDefaultCardId().takeIf { id -> latestCards.any { it.id == id } }
         activeId = store.loadActiveCardId().takeIf { id -> latestCards.any { it.id == id } }
-    }
-
-    private fun switchCard(selected: SavedCard, previous: SavedCard?): Throwable? {
-        if (checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
-            return NfcEmulationException(getString(R.string.permission_required))
-        }
-        if (!emulator.isSupported) {
-            return NfcEmulationException(getString(R.string.uid_emulation_unsupported))
-        }
-
-        return try {
-            emulator.activate(selected.uid.hexToBytes())
-            store.saveActiveCardId(selected.id)
-            null
-        } catch (activationError: Throwable) {
-            val rollbackError = runCatching {
-                if (previous != null) {
-                    emulator.activate(previous.uid.hexToBytes())
-                    store.saveActiveCardId(previous.id)
-                } else {
-                    emulator.deactivate()
-                    store.saveActiveCardId(null)
-                }
-            }.exceptionOrNull()
-            rollbackError?.let(activationError::addSuppressed)
-            activationError
-        }
-    }
-
-    private fun deactivateCard(): Throwable? {
-        if (checkSelfPermission(Manifest.permission.WRITE_SECURE_SETTINGS) != PackageManager.PERMISSION_GRANTED) {
-            return NfcEmulationException(getString(R.string.permission_required))
-        }
-        if (!emulator.isSupported) {
-            return NfcEmulationException(getString(R.string.uid_emulation_unsupported))
-        }
-
-        return try {
-            emulator.deactivate()
-            store.saveActiveCardId(null)
-            null
-        } catch (deactivationError: Throwable) {
-            deactivationError
-        }
     }
 }

@@ -131,4 +131,16 @@
     <string name="raw_foreground_activity_required">A foreground activity is required for raw NFC access.</string>
     <string name="raw_app_not_foreground">The app must be in the foreground for raw NFC access.</string>
     <string name="raw_polling_state_failed">NFC polling state change failed with status %1$d.</string>
+    <string name="automation_title">Configure automation</string>
+    <string name="automation_description">Allow %1$s to perform the selected action in the background. Only share automation configurations with trusted apps and people.</string>
+    <string name="automation_activate">Activate %1$s</string>
+    <string name="automation_default">Activate default card</string>
+    <string name="automation_deactivate">Deactivate / restore NFC</string>
+    <string name="automation_invalid">Automation is not authorized. Configure the action again.</string>
+    <string name="automation_card_missing">The selected card no longer exists.</string>
+    <string name="automation_default_missing">No default card is configured.</string>
+    <string name="automation_busy">Another NFC operation is in progress.</string>
+    <string name="automation_reset">Revoke all automation authorizations</string>
+    <string name="automation_reset_message">Existing automation actions will stop working until you configure them again.</string>
+    <string name="automation_save_failed">Could not save automation settings.</string>
 </resources>

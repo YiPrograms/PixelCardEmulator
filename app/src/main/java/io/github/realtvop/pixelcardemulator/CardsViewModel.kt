@@ -57,6 +57,7 @@ val MockCards = listOf(
 class CardsViewModel(application: Application) : AndroidViewModel(application) {
     private val store = CardStore(application)
     private val emulator = NfcEmulationCoordinator(application)
+    private val controller = CardController(application, emulator)
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
     private val shizukuPermissionGranter = ShizukuPermissionGranter(
@@ -146,12 +147,6 @@ class CardsViewModel(application: Application) : AndroidViewModel(application) {
             pendingAction = defaultId?.let { id -> cards.find { it.id == id } }
                 ?.let { PendingAction.Activate(it, null) }
         }
-    }
-
-    fun setActive(id: String?) {
-        activeId = id
-        store.saveActiveCardId(id)
-        PixelCardTileService.requestTileUpdate(getApplication())
     }
 
     fun refreshActiveCard() {
@@ -331,17 +326,15 @@ class CardsViewModel(application: Application) : AndroidViewModel(application) {
             when (action) {
                 is PendingAction.Activate -> executeActivation(action)
                 is PendingAction.Deactivate -> {
-                    emulator.deactivate()
+                    controller.deactivate()
                     mainHandler.post {
-                        setActive(null)
                         action.deleteCardId?.let(::deleteStoredCard)
                         finishAction()
                     }
                 }
                 PendingAction.RestoreAfterRestart -> {
-                    emulator.deactivate()
+                    controller.deactivate()
                     mainHandler.post {
-                        setActive(null)
                         finishAction()
                         defaultId?.let { id -> cards.find { it.id == id } }?.let {
                             runAction(PendingAction.Activate(it, null))
@@ -362,38 +355,14 @@ class CardsViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun executeActivation(action: PendingAction.Activate) {
-        try {
-            emulator.activate(action.card.uid.hexToBytes())
-            mainHandler.post {
-                setActive(action.card.id)
-                finishAction()
-            }
-        } catch (activationError: Throwable) {
-            val rollbackError = runCatching {
-                if (action.previousCard != null) {
-                    emulator.activate(action.previousCard.uid.hexToBytes())
-                    if (action.previousCard.id == action.card.id) {
-                        mainHandler.post {
-                            cards = cards.map { card ->
-                                if (card.id == action.previousCard.id) action.previousCard else card
-                            }
-                            store.saveCards(cards)
-                        }
-                    }
-                } else {
-                    emulator.deactivate()
-                }
-            }.exceptionOrNull()
-            if (rollbackError != null) {
-                activationError.addSuppressed(rollbackError)
-            }
-            throw activationError
-        }
+        controller.activate(action.card.id, action.previousCard?.takeIf { it.id == action.card.id })
+        mainHandler.post { finishAction() }
     }
 
     private fun finishAction() {
         emulatorUiState = EmulatorUiState()
         pendingAction = null
+        refreshActiveCard()
     }
 
     private fun hasSecureSettingsPermission(): Boolean =

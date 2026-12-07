@@ -14,7 +14,7 @@ import java.util.concurrent.Executors
 /** Quick Settings entry point for choosing or toggling a saved card. */
 class PixelCardTileService : TileService() {
     private val store by lazy { CardStore(this) }
-    private val emulator by lazy { NfcEmulationCoordinator(this) }
+    private val controller by lazy { CardController(this) }
     private val executor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -37,8 +37,7 @@ class PixelCardTileService : TileService() {
             // A card is active: toggle off on the fly
             executor.execute {
                 try {
-                    emulator.deactivate()
-                    store.saveActiveCardId(null)
+                    controller.deactivate()
                     mainHandler.post { updateTile() }
                 } catch (_: Throwable) {
                     mainHandler.post { openActivity(CardPickerActivity::class.java) }
@@ -55,8 +54,7 @@ class PixelCardTileService : TileService() {
         if (targetCard != null) {
             executor.execute {
                 try {
-                    emulator.activate(targetCard.uid.hexToBytes())
-                    store.saveActiveCardId(targetCard.id)
+                    controller.activate(targetCard.id)
                     mainHandler.post { updateTile() }
                 } catch (_: Throwable) {
                     mainHandler.post { openActivity(CardPickerActivity::class.java) }
